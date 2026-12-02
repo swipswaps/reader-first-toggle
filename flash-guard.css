@@ -1,0 +1,3 @@
+html[data-rft-flash-guard="1"] body {
+  visibility: hidden !important;
+}

@@ -5,9 +5,13 @@
 // Verified reference: MDN `tabs.Tab`
 // URL: https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/Tab
 // Verbatim primary quote: "isArticle: boolean. True if the tab is an article and can be rendered in reader mode."
+//
+// Verified reference: Mozilla Extension Workshop Add-on Policies (opt-in behavior)
+// URL: https://extensionworkshop.com/documentation/publish/add-on-policies/
 
 const DEFAULT_SETTINGS = Object.freeze({
   autoReaderEnabled: true,
+  cssFlashGuardEnabled: false,
   manualOverridesByUrl: {}
 });
 
@@ -17,6 +21,7 @@ async function getState() {
   const stored = await browser.storage.local.get(DEFAULT_SETTINGS);
   return {
     autoReaderEnabled: Boolean(stored.autoReaderEnabled),
+    cssFlashGuardEnabled: Boolean(stored.cssFlashGuardEnabled),
     manualOverridesByUrl:
       stored.manualOverridesByUrl && typeof stored.manualOverridesByUrl === "object"
         ? { ...stored.manualOverridesByUrl }
@@ -24,8 +29,11 @@ async function getState() {
   };
 }
 
-async function setAutoReaderEnabled(enabled) {
-  await browser.storage.local.set({ autoReaderEnabled: Boolean(enabled) });
+async function setSetting(key, value) {
+  if (key !== "autoReaderEnabled" && key !== "cssFlashGuardEnabled") {
+    return;
+  }
+  await browser.storage.local.set({ [key]: Boolean(value) });
 }
 
 function normalizeUrlKey(rawUrl) {
@@ -63,14 +71,27 @@ async function setManualOverrideForUrl(urlKey, revertedToNormal) {
   await browser.storage.local.set({ manualOverridesByUrl: overrides });
 }
 
+async function clearFlashGuardInTab(tabId, reason) {
+  if (typeof tabId !== "number" || tabId < 0) {
+    return;
+  }
+  try {
+    await browser.tabs.sendMessage(tabId, { type: "CLEAR_FLASH_GUARD", reason });
+  } catch (_err) {
+    // Tab may not have a content script (e.g., about:reader or privileged URL).
+  }
+}
+
 async function safeToggleReaderMode(tabId, contextLabel) {
   if (typeof tabId !== "number" || tabId < 0) {
     return false;
   }
   try {
     await browser.tabs.toggleReaderMode(tabId);
+    await clearFlashGuardInTab(tabId, "reader-entered");
     return true;
   } catch (err) {
+    await clearFlashGuardInTab(tabId, "toggle-rejected");
     console.warn(`[ReaderFirstToggle] toggleReaderMode failed (${contextLabel}):`, err);
     return false;
   }
@@ -102,17 +123,30 @@ async function evaluateAutoReaderForTab(tabId, hintUrl, contextLabel) {
   }
 
   const state = await getState();
-  if (!state.autoReaderEnabled || !tab) {
+  if (!tab) {
+    return;
+  }
+
+  if (tab.isInReaderMode) {
+    await clearFlashGuardInTab(tabId, "already-in-reader");
+    return;
+  }
+
+  if (!state.autoReaderEnabled) {
+    await clearFlashGuardInTab(tabId, "auto-reader-disabled");
     return;
   }
 
   const key = normalizeUrlKey(tab.url || currentUrl);
   if (!key || state.manualOverridesByUrl[key]) {
+    await clearFlashGuardInTab(tabId, "override-or-no-key");
     return;
   }
 
   if (tab.isArticle && !tab.isInReaderMode) {
     await safeToggleReaderMode(tabId, `${contextLabel} tab=${tabId}`);
+  } else if (tab.status === "complete" && !tab.isArticle) {
+    await clearFlashGuardInTab(tabId, "not-an-article");
   }
 }
 
@@ -162,6 +196,7 @@ async function getActiveTabSnapshot() {
   const key = normalizeUrlKey(url);
   return {
     autoReaderEnabled: state.autoReaderEnabled,
+    cssFlashGuardEnabled: state.cssFlashGuardEnabled,
     tabId: activeTab ? activeTab.id : null,
     url,
     isArticle: Boolean(activeTab && activeTab.isArticle),
@@ -188,7 +223,10 @@ browser.runtime.onMessage.addListener((message) => {
     return getActiveTabSnapshot();
   }
   if (message.type === "SET_AUTO_READER") {
-    return setAutoReaderEnabled(Boolean(message.enabled)).then(getActiveTabSnapshot);
+    return setSetting("autoReaderEnabled", Boolean(message.enabled)).then(getActiveTabSnapshot);
+  }
+  if (message.type === "SET_CSS_FLASH_GUARD") {
+    return setSetting("cssFlashGuardEnabled", Boolean(message.enabled)).then(getActiveTabSnapshot);
   }
   if (message.type === "TOGGLE_ACTIVE_TAB") {
     return handleShortcutCommand("toggle-reader-normal").then(getActiveTabSnapshot);

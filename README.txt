@@ -1,34 +1,32 @@
 READER FIRST TOGGLE - FIREFOX MANIFEST V3 ADD-ON
 
 1. HOW WE GOT HERE
-About:config alone does not auto-enter Reader View on navigation. Firefox
-WebExtensions expose tabs.Tab.isArticle, tabs.Tab.isInReaderMode, and
-tabs.toggleReaderMode(), whereas Chromium lacks a public
-chrome.tabs.toggleReaderMode() method.
+About:config alone does not auto-enter Reader View on navigation. Because
+Firefox evaluates article eligibility during page load, normal styling can
+briefly appear before tabs.toggleReaderMode() switches into Reader View.
+An optional CSS flash guard (cssFlashGuardEnabled, off by default for AMO
+opt-in compliance) hides body visibility at document_start only when
+enabled and clears cleanly on non-articles, overrides, or Reader Mode entry.
 
 2. WHERE WE ARE
-The repository provides manifest.json, background.js, popup.html, popup.css,
-popup.js, README.txt, requirements.txt, docs/index.html,
-.github/workflows/pages.yml, and deploy_reader_first_full.sh with run_cmd_logged
-output capture into LOG_FILE, explicit exit codes (0, 2, 3), query_pages_url
-Pages status monitoring, and non-blocking xdg-open launch.
+The repository includes manifest.json, background.js, flash-guard.css,
+flash-guard.js, popup.html, popup.css, popup.js, README.txt, requirements.txt,
+docs/index.html, .github/workflows/pages.yml, and update_flash_guard.sh.
 
 3. HOW TO USE
-- Efficiency: Evaluates local state and tab booleans before calling
-  tabs.toggleReaderMode(), handling both tabs.onUpdated and tabs.onActivated.
-- Efficacy: Press Alt+Shift+R (Ctrl+Shift+R on macOS) to toggle between
-  Reader View and normal view; reverting to normal view stays sticky per URL
-  until navigating to a new URL.
-- UX: Click the toolbar action to inspect tab eligibility/reader/override
-  state, toggle auto-reader, toggle now, or clear a sticky override.
-- Security: Uses minimal permissions (storage, tabs), local-only state, zero
-  eval or remote code execution, logs command output to LOG_FILE without
-  /dev/null redirects, and backs up colliding files before overwriting.
+- Efficiency: Checks local state and tab booleans before calling
+  tabs.toggleReaderMode(), with a bounded fallback timer on flash-guard.js.
+- Efficacy: Press Alt+Shift+R (Ctrl+Shift+R on macOS) to toggle Reader View
+  and normal view; reverting to normal view stays sticky per URL until
+  navigating to a new URL.
+- UX: Toggle auto-reader and the opt-in CSS flash guard in the popup, inspect
+  tab status, or clear a sticky normal override.
+- Security: Minimal permissions (storage, tabs), local-only storage, zero
+  eval or remote code, all command output appended to LOG_FILE without
+  /dev/null, and automatic backups before overwriting.
 
 4. VERIFIED REFERENCES
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/toggleReaderMode
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/Tab
-- https://docs.github.com/en/rest/pages/pages#get-a-github-pages-site
-- https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site
-- https://cli.github.com/manual/gh_repo_create
-- https://cli.github.com/manual/gh_api
+- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/content_scripts
+- https://extensionworkshop.com/documentation/publish/add-on-policies/

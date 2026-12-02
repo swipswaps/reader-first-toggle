@@ -14,25 +14,25 @@
 </head>
 <body>
   <h1>Reader First Toggle</h1>
-  <p>Firefox Manifest V3 add-on opening eligible articles in Reader View by default with a shortcut to revert to normal view and sticky per-URL override until navigation changes.</p>
+  <p>Firefox Manifest V3 add-on opening eligible articles in Reader View by default with a shortcut to revert to normal view, sticky per-URL override until navigation changes, and an opt-in CSS flash guard setting.</p>
 
   <section>
     <h2>How We Got Here</h2>
-    <p><code>about:config</code> alone does not force Reader View on navigation. Firefox exposes <code>tabs.Tab.isArticle</code>, <code>tabs.Tab.isInReaderMode</code>, and <code>tabs.toggleReaderMode()</code> via WebExtensions, while Chromium lacks a public <code>chrome.tabs.toggleReaderMode()</code> API.</p>
+    <p><code>about:config</code> alone does not force Reader View on navigation. Firefox exposes <code>tabs.Tab.isArticle</code>, <code>tabs.Tab.isInReaderMode</code>, and <code>tabs.toggleReaderMode()</code> via WebExtensions, and an opt-in <code>document_start</code> CSS flash guard (<code>cssFlashGuardEnabled</code>, default <code>false</code>) can reduce pre-reader visual flash while clearing on non-articles or overrides.</p>
   </section>
 
   <section>
     <h2>Where We Are</h2>
-    <p>The workspace includes the Firefox MV3 add-on files, <code>README.txt</code>, <code>requirements.txt</code>, this static explainer, <code>.github/workflows/pages.yml</code>, and <code>deploy_reader_first_full.sh</code> with Git initialization, <code>gh</code> repo provisioning, <code>gh api</code> Pages monitoring, and <code>xdg-open</code> launch.</p>
+    <p>The workspace includes <code>manifest.json</code>, <code>background.js</code>, <code>flash-guard.css</code>, <code>flash-guard.js</code>, <code>popup.html</code>, <code>popup.css</code>, <code>popup.js</code>, <code>README.txt</code>, <code>requirements.txt</code>, <code>docs/index.html</code>, <code>.github/workflows/pages.yml</code>, and <code>update_flash_guard.sh</code>.</p>
   </section>
 
   <section>
     <h2>How to Use</h2>
     <ul>
-      <li><strong>Efficiency:</strong> Checks local state and tab booleans before invoking <code>tabs.toggleReaderMode()</code> across <code>tabs.onUpdated</code> and <code>tabs.onActivated</code>.</li>
-      <li><strong>Efficacy:</strong> Press <code>Alt+Shift+R</code> (<code>Ctrl+Shift+R</code> on macOS) to toggle between Reader View and normal view; reverting to normal view stays sticky on that URL until navigation changes.</li>
-      <li><strong>UX:</strong> Open the toolbar popup to inspect article/reader/override status, toggle auto-reader, or clear a sticky override.</li>
-      <li><strong>Security:</strong> Requests only <code>storage</code> and <code>tabs</code>, stores state locally, avoids <code>eval</code> or remote scripts, preserves logs in <code>LOG_FILE</code> without <code>/dev/null</code>, and backs up colliding files before writes.</li>
+      <li><strong>Efficiency:</strong> Evaluates local state and tab booleans before calling <code>tabs.toggleReaderMode()</code>, with fail-safe unhide in <code>flash-guard.js</code>.</li>
+      <li><strong>Efficacy:</strong> Press <code>Alt+Shift+R</code> (<code>Ctrl+Shift+R</code> on macOS) to toggle between Reader View and normal view; reverting to normal view stays sticky per URL until navigation changes.</li>
+      <li><strong>UX:</strong> Toggle auto-reader and the opt-in CSS flash guard in the toolbar popup, view tab status, or clear a sticky override.</li>
+      <li><strong>Security:</strong> Requests only <code>storage</code> and <code>tabs</code>, stores state locally, avoids <code>eval</code> or remote code, logs all output to <code>LOG_FILE</code> without <code>/dev/null</code>, and backs up colliding files before writes.</li>
     </ul>
   </section>
 
@@ -40,8 +40,8 @@
     <h2>Build &amp; Deploy Commands</h2>
     <pre><code>git clone https://github.com/swipswaps/reader-first-toggle.git
 cd reader-first-toggle
-bash -n deploy_reader_first_full.sh
-bash deploy_reader_first_full.sh</code></pre>
+bash -n update_flash_guard.sh
+bash update_flash_guard.sh</code></pre>
   </section>
 </body>
 </html>

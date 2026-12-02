@@ -7,12 +7,14 @@ function renderSnapshot(snap) {
   if (!snap) {
     return;
   }
-  const checkbox = document.getElementById("auto-reader-checkbox");
+  const autoCheckbox = document.getElementById("auto-reader-checkbox");
+  const flashCheckbox = document.getElementById("flash-guard-checkbox");
   const articleEl = document.getElementById("status-article");
   const readerEl = document.getElementById("status-reader");
   const overrideEl = document.getElementById("status-override");
 
-  checkbox.checked = Boolean(snap.autoReaderEnabled);
+  autoCheckbox.checked = Boolean(snap.autoReaderEnabled);
+  flashCheckbox.checked = Boolean(snap.cssFlashGuardEnabled);
   articleEl.textContent = snap.isArticle ? "Yes" : "No";
   readerEl.textContent = snap.isInReaderMode ? "Yes" : "No";
   overrideEl.textContent = snap.manualNormalOverride ? "Active" : "None";
@@ -24,14 +26,23 @@ async function refresh() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const checkbox = document.getElementById("auto-reader-checkbox");
+  const autoCheckbox = document.getElementById("auto-reader-checkbox");
+  const flashCheckbox = document.getElementById("flash-guard-checkbox");
   const toggleBtn = document.getElementById("toggle-now-btn");
   const clearBtn = document.getElementById("clear-override-btn");
 
-  checkbox.addEventListener("change", async () => {
+  autoCheckbox.addEventListener("change", async () => {
     const snap = await browser.runtime.sendMessage({
       type: "SET_AUTO_READER",
-      enabled: checkbox.checked
+      enabled: autoCheckbox.checked
+    });
+    renderSnapshot(snap);
+  });
+
+  flashCheckbox.addEventListener("change", async () => {
+    const snap = await browser.runtime.sendMessage({
+      type: "SET_CSS_FLASH_GUARD",
+      enabled: flashCheckbox.checked
     });
     renderSnapshot(snap);
   });
