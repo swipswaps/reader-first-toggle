@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Reader First Toggle",
+  "version": "1.0.0",
+  "description": "Opens eligible articles in Firefox Reader View by default and provides a shortcut to revert to normal view.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "reader-first-toggle@example.org",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "Reader First Toggle",
+    "default_popup": "popup.html"
+  },
+  "commands": {
+    "toggle-reader-normal": {
+      "suggested_key": {
+        "default": "Alt+Shift+R",
+        "mac": "MacCtrl+Shift+R"
+      },
+      "description": "Toggle between Reader View and normal page view"
+    }
+  }
+}
