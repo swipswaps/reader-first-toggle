@@ -4,15 +4,14 @@ READER FIRST TOGGLE - FIREFOX MANIFEST V3 ADD-ON
 About:config alone does not auto-enter Reader View on navigation. Firefox
 WebExtensions expose tabs.Tab.isArticle, tabs.Tab.isInReaderMode, and
 tabs.toggleReaderMode(), whereas Chromium lacks a public
-chrome.tabs.toggleReaderMode() method and requires DOM extraction/restoration
-for a comparable reader mode.
+chrome.tabs.toggleReaderMode() method.
 
 2. WHERE WE ARE
 The repository provides manifest.json, background.js, popup.html, popup.css,
 popup.js, README.txt, requirements.txt, docs/index.html,
 .github/workflows/pages.yml, and deploy_reader_first_full.sh with run_cmd_logged
 output capture into LOG_FILE, explicit exit codes (0, 2, 3), gh api Pages
-status polling, and xdg-open launch.
+status polling, and non-blocking xdg-open launch.
 
 3. HOW TO USE
 - Efficiency: Evaluates local state and tab booleans before calling
