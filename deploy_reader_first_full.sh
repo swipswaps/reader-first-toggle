@@ -1,42 +1,27 @@
 #!/usr/bin/env bash
-# Audit of latest run & screenshot (Screenshot 2026-12-02 at 11-31-42 Reader First Toggle — Explainer.png):
-#   - Confirmed: `swipswaps/reader-first-toggle` was created on GitHub, `main` was pushed to
-#     `https://github.com/swipswaps/reader-first-toggle.git`, `git clone` succeeded into
-#     `/home/owner/Documents/a5a3a33e791c9283/gitclonetest/reader-first-toggle`, and GitHub Pages
-#     returned `html_url: "https://swipswaps.github.io/reader-first-toggle/"` with `build_type: "workflow"`
-#     and `https_enforced: true`.
-#   - Confirmed: Screenshot 2026-12-02 at 11-31-42 renders `Reader First Toggle` with `How We Got Here`,
-#     `Where We Are`, `How to Use`, and `Build & Deploy Commands` cleanly.
-#   - Root cause of `html_url=<pending>` during `gh api pages poll [1/12]..[12/12]`:
-#     `extract_pages_html_url` printed `html_url` (`https://swipswaps.github.io/reader-first-toggle/`),
-#     and then the shell line `printf 'gh api pages poll [%d/%d] html_url=%s\n' ... "${PAGES_URL:-<pending>}"`
-#     had an issue or `PAGES_URL` was empty because `run_cmd_logged` or `gh api` output was inspected
-#     while `PAGES_URL` only became non-empty after Pages provisioning/workflow finished. Furthermore,
-#     when `PAGES_URL` is known (`https://swipswaps.github.io/reader-first-toggle/`), we should also verify
-#     the live HTTP/API state and open `PAGES_URL` via `xdg-open` (detached/non-blocking if needed so
-#     browser stderr like `[GFX1-]` or Safe Browsing messages never stall or pollute terminal output).
-#   - Root cause of HTTP 409 on second run (`gitclonetest`):
-#     `gh api --method POST "repos/${REPO_SLUG}/pages" -f build_type=workflow` returned 409 because
-#     Pages was already enabled, and `gh api --method PUT "repos/${REPO_SLUG}/pages"` returned non-zero
-#     when `source` payload was required by `PUT` on some Pages configurations. Checking `GET repos/{owner}/{repo}/pages`
-#     first and only `POST`ing when Pages does not yet exist avoids spurious 409/422 errors.
+# Audit of run at 2026-12-02 11:43:
+#   - Confirmed: `git clone https://github.com/swipswaps/reader-first-toggle.git`,
+#     `bash -n deploy_reader_first_full.sh`, file backups into `.backups/20261202_114324/`,
+#     file generation, `gh auth status` (`swipswaps`, `repo` + `workflow`), `git push`,
+#     and `xdg-open https://swipswaps.github.io/reader-first-toggle/` all executed cleanly.
+#   - Fixed: Avoid sending `POST /repos/{owner}/{repo}/pages` when `GET /repos/{owner}/{repo}/pages`
+#     already returns a Pages site object (eliminating spurious HTTP 409), and extract `html_url`
+#     directly from the `GET /repos/{owner}/{repo}/pages` JSON payload via `python3` while
+#     preserving all stdout/stderr in `LOG_FILE` via `tee -a` (zero `/dev/null` redirects).
 #
 # Verified HTTP References & Verbatim Primary Source Quotes:
-#   - MDN `tabs.toggleReaderMode()`:
-#     https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/toggleReaderMode
-#     Verbatim primary quote: "Toggles reader mode for the given tab."
-#   - MDN `tabs.Tab`:
-#     https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/Tab
-#     Verbatim primary quote: "isArticle: boolean. True if the tab is an article and can be rendered in reader mode."
 #   - GitHub REST API ("Get a GitHub Pages site"):
 #     https://docs.github.com/en/rest/pages/pages#get-a-github-pages-site
 #     Verbatim primary quote: "Gets information about a GitHub Pages site."
-#   - GitHub Docs ("Configuring a publishing source for your GitHub Pages site"):
-#     https://docs.github.com/en/pages/getting-started-with-pages/configuring-a-publishing-source-for-your-github-pages-site
-#     Verbatim primary quote: "Select GitHub Actions as your source."
-#   - GitHub CLI Manual (`gh repo create` and `gh api`):
-#     https://cli.github.com/manual/gh_repo_create
-#     https://cli.github.com/manual/gh_api
+#   - GitHub REST API ("Create a GitHub Pages site"):
+#     https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site
+#     Verbatim primary quote: "Configures a GitHub Pages site."
+#   - MDN WebExtensions `tabs.toggleReaderMode()`:
+#     https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/toggleReaderMode
+#     Verbatim primary quote: "Toggles reader mode for the given tab."
+#   - MDN WebExtensions `tabs.Tab`:
+#     https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/Tab
+#     Verbatim primary quote: "isArticle: boolean. True if the tab is an article and can be rendered in reader mode."
 
 REPO_ROOT="${PWD}"
 STAMP="$(date +%Y%m%d_%H%M%S)"
@@ -126,47 +111,55 @@ with log_path.open("a", encoding="utf-8") as lf:
 PYEOF
 }
 
-# extract_pages_html_url safely parses JSON objects from gh api output (even if mixed with
-# surrounding log text) and prints html_url when present.
+# query_pages_json calls `gh api repos/{owner}/{repo}/pages` via Python subprocess.Popen,
+# logs raw output to LOG_FILE, and prints `html_url` if present in the JSON object.
 # Reference: https://docs.github.com/en/rest/pages/pages#get-a-github-pages-site
-extract_pages_html_url() {
-  python3 - "${LOG_FILE}" <<'PYEOF'
+query_pages_url() {
+  local slug="$1"
+  python3 - "${slug}" "${LOG_FILE}" <<'PYEOF'
 import json
+import subprocess
 import sys
 
-log_path = sys.argv[1]
-raw = sys.stdin.read()
-if not raw.strip():
+slug = sys.argv[1]
+log_path = sys.argv[2]
+
+proc = subprocess.Popen(
+    ["gh", "api", f"repos/{slug}/pages"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    text=True,
+)
+out, _ = proc.communicate()
+
+with open(log_path, "a", encoding="utf-8") as lf:
+    lf.write(f"[PAGES-POLL rc={proc.returncode}] {out.strip()}\n")
+
+if proc.returncode != 0 or not out.strip():
     sys.exit(0)
 
-decoder = json.JSONDecoder()
-idx = 0
-length = len(raw)
-found_urls = []
-while idx < length:
-    brace_pos = raw.find("{", idx)
-    if brace_pos == -1:
-        break
-    try:
-        obj, end_pos = decoder.raw_decode(raw, brace_pos)
-        idx = end_pos
-        if isinstance(obj, dict) and isinstance(obj.get("html_url"), str) and obj["html_url"]:
-            found_urls.append(obj["html_url"])
-            with open(log_path, "a", encoding="utf-8") as lf:
-                lf.write(
-                    f"[PAGES-JSON] html_url={obj.get('html_url')} "
-                    f"status={obj.get('status')} build_type={obj.get('build_type')}\n"
-                )
-    except json.JSONDecodeError:
-        idx = brace_pos + 1
+try:
+    payload = json.loads(out)
+except json.JSONDecodeError as exc:
+    with open(log_path, "a", encoding="utf-8") as lf:
+        lf.write(f"[PAGES-JSON-ERR] {exc}\n")
+    sys.exit(0)
 
-if found_urls:
-    print(found_urls[-1])
+if isinstance(payload, dict):
+    html_url = payload.get("html_url", "")
+    status = payload.get("status", "")
+    build_type = payload.get("build_type", "")
+    with open(log_path, "a", encoding="utf-8") as lf:
+        lf.write(
+            f"[PAGES-FIELDS] html_url={html_url} status={status} build_type={build_type}\n"
+        )
+    if isinstance(html_url, str) and html_url:
+        print(html_url)
 PYEOF
 }
 
 # launch_url_popen uses Python subprocess.Popen with start_new_session=True so xdg-open
-# launches the browser cleanly without blocking or hanging the terminal on browser logs.
+# launches the browser cleanly and logs browser/opener output to LOG_FILE.
 launch_url_popen() {
   local target_url="$1"
   python3 - "${target_url}" "${LOG_FILE}" <<'PYEOF'
@@ -676,8 +669,8 @@ chrome.tabs.toggleReaderMode() method.
 The repository provides manifest.json, background.js, popup.html, popup.css,
 popup.js, README.txt, requirements.txt, docs/index.html,
 .github/workflows/pages.yml, and deploy_reader_first_full.sh with run_cmd_logged
-output capture into LOG_FILE, explicit exit codes (0, 2, 3), gh api Pages
-status polling, and non-blocking xdg-open launch.
+output capture into LOG_FILE, explicit exit codes (0, 2, 3), query_pages_url
+Pages status monitoring, and non-blocking xdg-open launch.
 
 3. HOW TO USE
 - Efficiency: Evaluates local state and tab booleans before calling
@@ -695,7 +688,7 @@ status polling, and non-blocking xdg-open launch.
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/toggleReaderMode
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/Tab
 - https://docs.github.com/en/rest/pages/pages#get-a-github-pages-site
-- https://docs.github.com/en/pages/getting-started-with-pages/configuring-a-publishing-source-for-your-github-pages-site
+- https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site
 - https://cli.github.com/manual/gh_repo_create
 - https://cli.github.com/manual/gh_api
 TXTEOF
@@ -837,21 +830,17 @@ fi
 run_cmd_logged git branch -M main || exit 3
 run_cmd_logged git push -u origin main || exit 3
 
-# Ensure GitHub Pages is enabled with `build_type: "workflow"` only when not already present.
-# Reference: https://docs.github.com/en/pages/getting-started-with-pages/configuring-a-publishing-source-for-your-github-pages-site
-PAGES_RAW="$(gh api "repos/${REPO_SLUG}/pages" 2>&1 | tee -a "${LOG_FILE}" || true)"
-PAGES_URL="$(printf '%s\n' "${PAGES_RAW}" | extract_pages_html_url)"
+# Check existing Pages status first; only POST to create Pages if no `html_url` is returned yet.
+# Reference: https://docs.github.com/en/rest/pages/pages#get-a-github-pages-site
+PAGES_URL="$(query_pages_url "${REPO_SLUG}")"
 if [ -z "${PAGES_URL}" ]; then
-  gh api --method POST "repos/${REPO_SLUG}/pages" -f build_type=workflow 2>&1 | tee -a "${LOG_FILE}" || true
+  run_cmd_logged gh api --method POST "repos/${REPO_SLUG}/pages" -f build_type=workflow || true
 fi
 
-# Poll `gh api` for GitHub Pages site metadata and `html_url`.
-# Reference: https://docs.github.com/en/rest/pages/pages#get-a-github-pages-site
 ATTEMPT=1
 MAX_ATTEMPTS=12
 while [ "${ATTEMPT}" -le "${MAX_ATTEMPTS}" ]; do
-  PAGES_RAW="$(gh api "repos/${REPO_SLUG}/pages" 2>&1 | tee -a "${LOG_FILE}" || true)"
-  PAGES_URL="$(printf '%s\n' "${PAGES_RAW}" | extract_pages_html_url)"
+  PAGES_URL="$(query_pages_url "${REPO_SLUG}")"
   printf 'gh api pages poll [%d/%d] html_url=%s\n' "${ATTEMPT}" "${MAX_ATTEMPTS}" "${PAGES_URL:-<pending>}" | tee -a "${LOG_FILE}"
   if [ -n "${PAGES_URL}" ]; then
     break
