@@ -1,23 +1,47 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>readerFirst v1.2.0 — Architecture & Diagnostics</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reader First Toggle — Explainer</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
-    code, pre { font-family: ui-monospace, monospace; background: rgba(128,128,128,0.12); padding: 2px 5px; border-radius: 4px; }
-    pre { padding: 12px; overflow-x: auto; }
+    body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #0f172a; }
+    pre, code { background: #f1f5f9; border-radius: 4px; }
+    pre { padding: 1rem; overflow-x: auto; }
+    code { padding: 0.15rem 0.35rem; }
+    section { margin-top: 1.5rem; }
   </style>
 </head>
 <body>
-  <h1>readerFirst v1.2.0</h1>
-  <p>Local-first Firefox Manifest V3 extension with per-tab revert-loop latching, opt-in CSS flash guard, and causal state diagnostics.</p>
-  <h2>State Machine Guarantees</h2>
-  <ul>
-    <li><strong>User Revert Latch:</strong> Exiting Reader Mode via the extension popup or Firefox's native Reader toolbar sets a per-tab latch that blocks <code>tabs.onUpdated</code> from snapping back into Reader View on the same path.</li>
-    <li><strong>Immediate Flash Guard Clear:</strong> Disabling the opt-in CSS Flash Guard broadcasts <code>CLEAR_FLASH_GUARD</code> to all HTTP(S) tabs immediately.</li>
-    <li><strong>AMO Readiness:</strong> Includes <code>browser_specific_settings.gecko.id</code> and explicit <code>data_collection_permissions</code>.</li>
-  </ul>
+  <h1>Reader First Toggle</h1>
+  <p>Firefox Manifest V3 add-on opening eligible articles in Reader View by default with a shortcut to revert to normal view, sticky per-URL override until navigation changes, and an opt-in CSS flash guard setting.</p>
+
+  <section>
+    <h2>How We Got Here</h2>
+    <p><code>about:config</code> alone does not force Reader View on navigation. Firefox exposes <code>tabs.Tab.isArticle</code>, <code>tabs.Tab.isInReaderMode</code>, and <code>tabs.toggleReaderMode()</code> via WebExtensions, and an opt-in <code>document_start</code> CSS flash guard (<code>cssFlashGuardEnabled</code>, default <code>false</code>) can reduce pre-reader visual flash while clearing on non-articles or overrides.</p>
+  </section>
+
+  <section>
+    <h2>Where We Are</h2>
+    <p>The workspace includes <code>manifest.json</code>, <code>background.js</code>, <code>flash-guard.css</code>, <code>flash-guard.js</code>, <code>popup.html</code>, <code>popup.css</code>, <code>popup.js</code>, <code>README.txt</code>, <code>requirements.txt</code>, <code>docs/index.html</code>, <code>.github/workflows/pages.yml</code>, and <code>update_flash_guard.sh</code>.</p>
+  </section>
+
+  <section>
+    <h2>How to Use</h2>
+    <ul>
+      <li><strong>Efficiency:</strong> Evaluates local state and tab booleans before calling <code>tabs.toggleReaderMode()</code>, with fail-safe unhide in <code>flash-guard.js</code>.</li>
+      <li><strong>Efficacy:</strong> Press <code>Alt+Shift+R</code> (<code>Ctrl+Shift+R</code> on macOS) to toggle between Reader View and normal view; reverting to normal view stays sticky per URL until navigation changes.</li>
+      <li><strong>UX:</strong> Toggle auto-reader and the opt-in CSS flash guard in the toolbar popup, view tab status, or clear a sticky override.</li>
+      <li><strong>Security:</strong> Requests only <code>storage</code> and <code>tabs</code>, stores state locally, avoids <code>eval</code> or remote code, logs all output to <code>LOG_FILE</code> without <code>/dev/null</code>, and backs up colliding files before writes.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Build &amp; Deploy Commands</h2>
+    <pre><code>git clone https://github.com/swipswaps/reader-first-toggle.git
+cd reader-first-toggle
+bash -n update_flash_guard.sh
+bash update_flash_guard.sh</code></pre>
+  </section>
 </body>
 </html>

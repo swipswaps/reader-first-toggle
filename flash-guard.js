@@ -1,87 +1,88 @@
-(() => {
-  "use strict";
-
-  const ATTR = "data-rft-flash-guard";
+(function () {
+  const ATTR_NAME = "data-rft-flash-guard";
   const SAFETY_CLEAR_MS = 2500;
   let safetyTimer = null;
-  let guardActive = false;
 
-  function emitDiag(event, prev, next, reason, detail = {}) {
+  function normalizeUrlKey(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") {
+      return "";
+    }
     try {
-      browser.runtime.sendMessage({
-        type: "DIAG_EVENT",
-        ctx: "cs",
-        event,
-        prev,
-        next,
-        reason,
-        detail: Object.assign({ href: window.location.origin + window.location.pathname }, detail)
-      }).catch(() => {});
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === "about:" && parsed.pathname === "reader") {
+        const inner = parsed.searchParams.get("url");
+        if (inner) {
+          const innerParsed = new URL(inner);
+          innerParsed.hash = "";
+          return innerParsed.toString();
+        }
+      }
+      parsed.hash = "";
+      return parsed.toString();
     } catch (_err) {
-      // Ignore disconnected extension context during reload
+      return rawUrl.split("#")[0];
     }
   }
 
   function clearGuard(reason) {
-    const prev = guardActive ? "guard-on" : "guard-off";
-    guardActive = false;
     if (safetyTimer !== null) {
-      clearTimeout(safetyTimer);
+      window.clearTimeout(safetyTimer);
       safetyTimer = null;
     }
-    const root = document.documentElement;
-    if (root && root.getAttribute(ATTR) !== "0") {
-      root.setAttribute(ATTR, "0");
+    if (document.documentElement && document.documentElement.hasAttribute(ATTR_NAME)) {
+      document.documentElement.removeAttribute(ATTR_NAME);
     }
-    emitDiag("FLASH_GUARD_CLEAR", prev, "guard-off", reason);
+    if (reason && reason.startsWith("err:")) {
+      console.warn("[ReaderFirstToggle] flash-guard cleared:", reason);
+    }
   }
 
-  function enableGuard(reason) {
-    const root = document.documentElement;
-    if (!root) return;
-    const prev = guardActive ? "guard-on" : "guard-off";
-    guardActive = true;
-    root.setAttribute(ATTR, "1");
+  function engageGuard() {
+    if (!document.documentElement) {
+      return;
+    }
+    document.documentElement.setAttribute(ATTR_NAME, "1");
     if (safetyTimer !== null) {
-      clearTimeout(safetyTimer);
+      window.clearTimeout(safetyTimer);
     }
-    safetyTimer = setTimeout(() => {
-      clearGuard("safety-timeout-2500ms");
+    // Fail-safe timer guarantees non-articles or slow pages never remain hidden indefinitely.
+    safetyTimer = window.setTimeout(() => {
+      clearGuard("timeout");
     }, SAFETY_CLEAR_MS);
-    emitDiag("FLASH_GUARD_ENABLE", prev, "guard-on", reason);
   }
 
-  window.addEventListener("pagehide", () => clearGuard("pagehide"), { passive: true });
-  window.addEventListener("error", () => clearGuard("window-error"), { passive: true });
-
-  browser.runtime.onMessage.addListener((msg) => {
-    if (!msg || typeof msg !== "object") return;
-    if (msg.type === "CLEAR_FLASH_GUARD") {
-      clearGuard(msg.reason || "bg-clear-message");
-    } else if (msg.type === "ENABLE_FLASH_GUARD") {
-      enableGuard(msg.reason || "bg-enable-message");
+  async function initFlashGuard() {
+    try {
+      const stored = await browser.storage.local.get({
+        autoReaderEnabled: true,
+        cssFlashGuardEnabled: false,
+        manualOverridesByUrl: {}
+      });
+      const key = normalizeUrlKey(window.location.href);
+      const overrides =
+        stored.manualOverridesByUrl && typeof stored.manualOverridesByUrl === "object"
+          ? stored.manualOverridesByUrl
+          : {};
+      if (stored.cssFlashGuardEnabled && stored.autoReaderEnabled && key && !overrides[key]) {
+        engageGuard();
+      } else {
+        clearGuard("not-applicable");
+      }
+    } catch (err) {
+      clearGuard(`err:${err}`);
     }
+  }
+
+  browser.runtime.onMessage.addListener((message) => {
+    if (!message || typeof message !== "object") {
+      return undefined;
+    }
+    if (message.type === "CLEAR_FLASH_GUARD") {
+      clearGuard(message.reason || "background");
+    }
+    return undefined;
   });
 
-  // Query background state immediately at document_start
-  browser.runtime.sendMessage({
-    type: "QUERY_TAB_POLICY",
-    url: window.location.href
-  }).then((res) => {
-    if (!res || typeof res !== "object") {
-      clearGuard("empty-policy-response");
-      return;
-    }
-    if (res.userReverted === true) {
-      clearGuard("user-reverted-hold");
-      return;
-    }
-    if (res.cssFlashGuardEnabled === true && res.shouldAutoReader === true) {
-      enableGuard("policy-auto-reader-with-guard");
-    } else {
-      clearGuard("policy-no-guard");
-    }
-  }).catch(() => {
-    clearGuard("policy-query-failed");
-  });
+  window.addEventListener("pagehide", () => clearGuard("pagehide"), { once: true });
+  initFlashGuard();
 })();
