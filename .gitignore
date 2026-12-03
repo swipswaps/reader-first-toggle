@@ -1,4 +1,9 @@
-.backups/
 .logs/
-*.xpi
-*.zip
+.backups/
+.playwright-amo-profile/
+.playwright-amo-profile-chromium/
+.firefox-amo-system-profile/
+.tools/
+web-ext-artifacts/
+__pycache__/
+*.pyc

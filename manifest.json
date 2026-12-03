@@ -1,40 +1,49 @@
 {
   "manifest_version": 3,
-  "name": "Reader First Toggle",
-  "version": "1.1.0",
-  "description": "Opens eligible articles in Firefox Reader View by default and provides a shortcut to revert to normal view.",
+  "name": "readerFirst",
+  "version": "1.2.0",
+  "description": "Local-first reader-mode helper with opt-in CSS flash guard, revert-loop protection, and causal state diagnostics.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "reader-first-toggle@example.org",
-      "strict_min_version": "128.0"
+      "id": "readerfirst@swipswaps.github.io",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
     }
   },
   "permissions": [
+    "activeTab",
+    "scripting",
     "storage",
     "tabs"
   ],
-  "content_scripts": [
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "css": ["flash-guard.css"],
-      "js": ["flash-guard.js"],
-      "run_at": "document_start"
-    }
+  "host_permissions": [
+    "<all_urls>"
   ],
   "background": {
-    "scripts": ["background.js"]
+    "scripts": [
+      "background.js"
+    ]
   },
   "action": {
-    "default_title": "Reader First Toggle",
+    "default_title": "readerFirst Controls & Diagnostics",
     "default_popup": "popup.html"
   },
-  "commands": {
-    "toggle-reader-normal": {
-      "suggested_key": {
-        "default": "Alt+Shift+R",
-        "mac": "MacCtrl+Shift+R"
-      },
-      "description": "Toggle between Reader View and normal page view"
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "css": [
+        "flash-guard.css"
+      ],
+      "js": [
+        "flash-guard.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
     }
-  }
+  ]
 }

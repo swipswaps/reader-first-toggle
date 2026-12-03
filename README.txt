@@ -1,32 +1,46 @@
-READER FIRST TOGGLE - FIREFOX MANIFEST V3 ADD-ON
+readerFirst v1.2.0
+==================
 
-1. HOW WE GOT HERE
-About:config alone does not auto-enter Reader View on navigation. Because
-Firefox evaluates article eligibility during page load, normal styling can
-briefly appear before tabs.toggleReaderMode() switches into Reader View.
-An optional CSS flash guard (cssFlashGuardEnabled, off by default for AMO
-opt-in compliance) hides body visibility at document_start only when
-enabled and clears cleanly on non-articles, overrides, or Reader Mode entry.
+Overview
+--------
+readerFirst is a local-first Firefox WebExtension (Manifest V3) that enters Firefox
+Reader View automatically on supported article pages while respecting explicit user
+reverts back to normal view.
 
-2. WHERE WE ARE
-The repository includes manifest.json, background.js, flash-guard.css,
-flash-guard.js, popup.html, popup.css, popup.js, README.txt, requirements.txt,
-docs/index.html, .github/workflows/pages.yml, and update_flash_guard.sh.
+Key Architecture & Safeguards
+-----------------------------
+1. Revert-Loop Protection (userRevertedTabs Latch):
+   - When the user clicks "Revert to Normal View" in the popup OR closes Reader View
+     via Firefox's native reader toolbar button, background.js records a per-tab
+     userReverted latch BEFORE the URL transitions back to http(s).
+   - Subsequent tabs.onUpdated events and document_start QUERY_TAB_POLICY checks see
+     userReverted=true and block automatic re-entry into Reader Mode for that page
+     until the user either clicks "Enter Reader View" or navigates to a different path.
 
-3. HOW TO USE
-- Efficiency: Checks local state and tab booleans before calling
-  tabs.toggleReaderMode(), with a bounded fallback timer on flash-guard.js.
-- Efficacy: Press Alt+Shift+R (Ctrl+Shift+R on macOS) to toggle Reader View
-  and normal view; reverting to normal view stays sticky per URL until
-  navigating to a new URL.
-- UX: Toggle auto-reader and the opt-in CSS flash guard in the popup, inspect
-  tab status, or clear a sticky normal override.
-- Security: Minimal permissions (storage, tabs), local-only storage, zero
-  eval or remote code, all command output appended to LOG_FILE without
-  /dev/null, and automatic backups before overwriting.
+2. Opt-In CSS Flash Guard:
+   - Disabled by default (cssFlashGuardEnabled=false).
+   - Only activates when enabled AND policy confirms shouldAutoReader=true.
+   - Protected by a hard 2500ms fail-safe timer, pagehide/error listeners, and an
+     immediate CLEAR_FLASH_GUARD broadcast whenever toggled off in the popup.
 
-4. VERIFIED REFERENCES
-- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/toggleReaderMode
-- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/Tab
-- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/content_scripts
-- https://extensionworkshop.com/documentation/publish/add-on-policies/
+3. Causal Transition Diagnostics:
+   - Records structured transitions (timestamp, sequence number, context, tabId,
+     event, prev->next state, and trigger reason) in a bounded 300-entry ring buffer.
+   - Accessible and copyable directly from the extension popup ("Copy Log").
+
+Local Testing & AMO Packaging
+-----------------------------
+1. Load temporary add-on in Firefox:
+   - Open about:debugging#/runtime/this-firefox
+   - Click "Load Temporary Add-on..." and select manifest.json.
+
+2. Lint and build XPI/ZIP for Mozilla Add-ons (AMO):
+   - Run: web-ext lint
+   - Run: web-ext build --overwrite-dest
+
+References
+----------
+- MDN WebExtensions tabs.toggleReaderMode:
+  https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/toggleReaderMode
+- Mozilla Add-on Policies & Manifest V3 Gecko Settings:
+  https://extensionworkshop.com/documentation/develop/manifest-v3-migration-guide/

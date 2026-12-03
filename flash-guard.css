@@ -1,3 +1,12 @@
+/* Opt-in CSS flash guard: active ONLY when flash-guard.js sets data-rft-flash-guard="1" */
 html[data-rft-flash-guard="1"] body {
+  opacity: 0 !important;
   visibility: hidden !important;
+  transition: none !important;
+}
+
+html[data-rft-flash-guard="0"] body,
+html:not([data-rft-flash-guard]) body {
+  opacity: 1;
+  visibility: visible;
 }

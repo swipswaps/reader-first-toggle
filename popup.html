@@ -1,32 +1,41 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Reader First Toggle</title>
-  <link rel="stylesheet" href="popup.css" />
+  <meta charset="UTF-8">
+  <title>readerFirst v1.2.0</title>
+  <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <main class="panel">
-    <h1>Reader First Toggle</h1>
-    <label class="toggle-row">
-      <input id="auto-reader-checkbox" type="checkbox" />
-      <span>Auto-open eligible articles in Reader View</span>
-    </label>
-    <label class="toggle-row">
-      <input id="flash-guard-checkbox" type="checkbox" />
-      <span>Opt-in CSS flash guard before Reader View</span>
-    </label>
-    <dl id="status-list" class="status-list">
-      <div><dt>Article Eligible</dt><dd id="status-article">-</dd></div>
-      <div><dt>Reader Mode Active</dt><dd id="status-reader">-</dd></div>
-      <div><dt>Sticky Normal Override</dt><dd id="status-override">-</dd></div>
-    </dl>
-    <div class="actions">
-      <button id="toggle-now-btn" type="button">Toggle Reader / Normal</button>
-      <button id="clear-override-btn" type="button">Clear Normal Override</button>
-    </div>
-    <p class="hint">Shortcut: Alt+Shift+R (Mac: Ctrl+Shift+R)</p>
+  <main class="container">
+    <header class="header">
+      <h1>readerFirst <span class="badge">v1.2.0</span></h1>
+      <p id="tabStatus" class="status">Checking active tab...</p>
+    </header>
+
+    <section class="controls">
+      <button id="toggleReaderBtn" class="primary-btn" type="button">Toggle Reader / Normal</button>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="autoReaderChk">
+        <span>Auto-enter Reader Mode on articles</span>
+      </label>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="flashGuardChk">
+        <span>Opt-in CSS Flash Guard (2.5s fail-safe)</span>
+      </label>
+    </section>
+
+    <section class="diag-section">
+      <div class="diag-header">
+        <strong>Causal Transition Log</strong>
+        <div class="diag-actions">
+          <button id="copyDiagBtn" type="button">Copy Log</button>
+          <button id="clearDiagBtn" type="button">Clear</button>
+        </div>
+      </div>
+      <pre id="diagOutput" class="diag-box">Loading diagnostics...</pre>
+    </section>
   </main>
   <script src="popup.js"></script>
 </body>
